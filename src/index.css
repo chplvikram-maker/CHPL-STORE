@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    font-family: 'Plus Jakarta Sans', 'Noto Sans Gujarati', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+  }
+
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+
+  body {
+    background-color: #F4F6F8;
+    color: #0F172A;
+    margin: 0;
+    padding: 0;
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+}
+
+/* Tabular numerals for scores, quantities, and dashboards */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* High-visibility industrial caution stripe for Odoo Training Mode banner */
+.training-stripe {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    #F59E0B,
+    #F59E0B 12px,
+    #1E293B 12px,
+    #1E293B 24px
+  );
+}
+
+/* Print Styles for A4 Training Checklists and Supervisor Reports */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+
+  table {
+    page-break-inside: auto;
+  }
+
+  tr {
+    page-break-inside: avoid;
+    page-break-after: auto;
+  }
+}

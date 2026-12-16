@@ -1,0 +1,8 @@
+{
+  "name": "KaryaStore — Smart Warehouse Training & Odoo 19 Practice",
+  "description": "Mobile-first industrial warehouse employee training, Gujarati and Hindi practical learning modules, interactive Odoo 19 simulation, and supervisor competency verification for liquid manufacturing RM & PM stores.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
