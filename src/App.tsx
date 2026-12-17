@@ -1,15 +1,33 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   AppState,
   Employee,
   Language,
+  MistakeLog,
   ModuleId,
   OdooConfig,
   OdooExerciseId,
   TrainingHistoryRecord,
 } from './types/warehouse';
+import { auth, signInWithGoogle, signOutFirebase } from './firebase';
+import {
+  appendCloudHistoryRecord,
+  appendCloudMistakeLog,
+  checkIsCloudAdmin,
+  createCloudEmployee,
+  loadCloudAppState,
+  saveCloudModuleProgress,
+  saveCloudOdooConfig,
+  seedCloudStateFromLocal,
+  updateCloudEmployee,
+} from './services/firebaseService';
 import { loadAppState, resetAppState, saveAppState } from './services/storageService';
-import { createEmptyEmployeeProgress, createEmptyModuleProgress, SUPERVISOR_NAME } from './data/sampleData';
+import {
+  createEmptyEmployeeProgress,
+  createEmptyModuleProgress,
+  SUPERVISOR_NAME,
+} from './data/sampleData';
 import { getModuleById } from './data/modulesData';
 import { calculateCompetency } from './data/translations';
 import { LoginScreen } from './components/LoginScreen';
@@ -38,6 +56,22 @@ export default function App() {
   const [language, setLanguage] = useState<Language>('gu');
   const [screen, setScreen] = useState<ActiveScreen>({ type: 'login' });
 
+  // Firebase Auth & Cloud Sync State
+  const [authReady, setAuthReady] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
+  const [isCloudAdmin, setIsCloudAdmin] = useState(false);
+  const [cloudLoading, setCloudLoading] = useState(false);
+  const [hasCloudData, setHasCloudData] = useState(false);
+  const [cloudOwnerMap, setCloudOwnerMap] = useState<
+    Record<string, { ownerUid: string; operatorUid: string }>
+  >({});
+  const [cloudNotice, setCloudNotice] = useState<string>('');
+  const [fatalError, setFatalError] = useState<Error | null>(null);
+
+  if (fatalError) {
+    throw fatalError;
+  }
+
   useEffect(() => {
     saveAppState(appState);
   }, [appState]);
@@ -46,45 +80,145 @@ export default function App() {
     stopSpeaking();
   }, [screen.type]);
 
+  const syncFromCloud = useCallback(async (user: User) => {
+    if (!user.emailVerified) {
+      setIsCloudAdmin(false);
+      setHasCloudData(false);
+      return;
+    }
+    setCloudLoading(true);
+    setCloudNotice('');
+    try {
+      const adminFlag = await checkIsCloudAdmin(user);
+      setIsCloudAdmin(adminFlag);
+      const res = await loadCloudAppState(user, adminFlag);
+      setHasCloudData(res.hasCloudData);
+      setCloudOwnerMap(res.ownerUidByEmployee);
+      if (res.state) {
+        setAppState(res.state);
+      }
+    } catch (err) {
+      setFatalError(err instanceof Error ? err : new Error(String(err)));
+    } finally {
+      setCloudLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setFirebaseUser(user);
+      setAuthReady(true);
+      if (user && user.emailVerified) {
+        void syncFromCloud(user);
+      } else {
+        setIsCloudAdmin(false);
+        setHasCloudData(false);
+        setCloudOwnerMap({});
+      }
+    });
+    return unsubscribe;
+  }, [syncFromCloud]);
+
+  const handleGoogleSignIn = async () => {
+    setCloudNotice('');
+    try {
+      const cred = await signInWithGoogle();
+      if (cred.user && !cred.user.emailVerified) {
+        setCloudNotice('Please verify your Google email address before syncing.');
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Google Sign-In cancelled.';
+      if (!msg.includes('popup-closed-by-user')) {
+        setCloudNotice(msg);
+      }
+    }
+  };
+
+  const handleGoogleSignOut = async () => {
+    setCloudNotice('');
+    await signOutFirebase();
+  };
+
+  const handleInitializeCloudSeed = async () => {
+    if (!firebaseUser || !firebaseUser.emailVerified || !isCloudAdmin) return;
+    setCloudLoading(true);
+    setCloudNotice('');
+    try {
+      await seedCloudStateFromLocal(firebaseUser, appState);
+      await syncFromCloud(firebaseUser);
+      setCloudNotice('Cloud database initialized with CHPL STORE pilot records.');
+    } catch (err) {
+      setFatalError(err instanceof Error ? err : new Error(String(err)));
+    } finally {
+      setCloudLoading(false);
+    }
+  };
+
   const today = () => new Date().toISOString().split('T')[0];
+
+  const canSyncEmployee = (empId: string): { ownerUid: string; operatorUid: string } | null => {
+    if (!firebaseUser || !firebaseUser.emailVerified) return null;
+    if (cloudOwnerMap[empId]) return cloudOwnerMap[empId];
+    return null;
+  };
 
   const updateEmployeeModuleProgress = (
     employeeId: string,
     moduleId: ModuleId,
-    updater: (prev: ReturnType<typeof createEmptyModuleProgress>) => ReturnType<typeof createEmptyModuleProgress>,
-    historyRecord?: Omit<TrainingHistoryRecord, 'id' | 'date'>
+    updater: (
+      prev: ReturnType<typeof createEmptyModuleProgress>
+    ) => ReturnType<typeof createEmptyModuleProgress>,
+    historyRecord?: Omit<TrainingHistoryRecord, 'id' | 'date'>,
+    isSupervisorAction = false
   ) => {
+    const empProgress = appState.progressByEmployee[employeeId] || createEmptyEmployeeProgress();
+    const currentModProg = empProgress[moduleId] || createEmptyModuleProgress(moduleId);
+    const updatedModProg: ReturnType<typeof createEmptyModuleProgress> = {
+      ...updater(currentModProg),
+      lastUpdated: today(),
+    };
+
+    const fullHistoryRecord: TrainingHistoryRecord | null = historyRecord
+      ? {
+          ...historyRecord,
+          id: `hist-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          date: today(),
+        }
+      : null;
+
     setAppState((prev) => {
-      const empProgress = prev.progressByEmployee[employeeId] || createEmptyEmployeeProgress();
-      const currentModProg = empProgress[moduleId] || createEmptyModuleProgress(moduleId);
-      const updatedModProg = updater(currentModProg);
-
-      const nextHistory = historyRecord
-        ? [
-            {
-              ...historyRecord,
-              id: `hist-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-              date: today(),
-            },
-            ...prev.history,
-          ]
-        : prev.history;
-
+      const prevEmpProgress = prev.progressByEmployee[employeeId] || createEmptyEmployeeProgress();
       return {
         ...prev,
         progressByEmployee: {
           ...prev.progressByEmployee,
           [employeeId]: {
-            ...empProgress,
-            [moduleId]: {
-              ...updatedModProg,
-              lastUpdated: today(),
-            },
+            ...prevEmpProgress,
+            [moduleId]: updatedModProg,
           },
         },
-        history: nextHistory,
+        history: fullHistoryRecord ? [fullHistoryRecord, ...prev.history] : prev.history,
       };
     });
+
+    const ownership = canSyncEmployee(employeeId);
+    if (ownership) {
+      void saveCloudModuleProgress(
+        employeeId,
+        updatedModProg,
+        ownership.ownerUid,
+        ownership.operatorUid,
+        isSupervisorAction || isCloudAdmin
+      ).catch((err) => setFatalError(err instanceof Error ? err : new Error(String(err))));
+
+      if (fullHistoryRecord) {
+        void appendCloudHistoryRecord(
+          fullHistoryRecord,
+          ownership.ownerUid,
+          ownership.operatorUid
+        ).catch((err) => setFatalError(err instanceof Error ? err : new Error(String(err))));
+      }
+    }
   };
 
   const handleRecordMistake = (
@@ -93,34 +227,53 @@ export default function App() {
     source: 'scenario' | 'odoo_sim' | 'quiz',
     description: string
   ) => {
+    const empProgress = appState.progressByEmployee[employeeId] || createEmptyEmployeeProgress();
+    const modProg = empProgress[moduleId] || createEmptyModuleProgress(moduleId);
+    const updatedModProg = {
+      ...modProg,
+      mistakesCount: modProg.mistakesCount + 1,
+      lastUpdated: today(),
+    };
+    const mistakeEntry: MistakeLog = {
+      id: `err-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: new Date().toISOString(),
+      moduleId,
+      source,
+      description,
+    };
+
     setAppState((prev) => {
-      const empProgress = prev.progressByEmployee[employeeId] || createEmptyEmployeeProgress();
-      const modProg = empProgress[moduleId] || createEmptyModuleProgress(moduleId);
+      const prevEmpProgress = prev.progressByEmployee[employeeId] || createEmptyEmployeeProgress();
       return {
         ...prev,
         progressByEmployee: {
           ...prev.progressByEmployee,
           [employeeId]: {
-            ...empProgress,
-            [moduleId]: {
-              ...modProg,
-              mistakesCount: modProg.mistakesCount + 1,
-              lastUpdated: today(),
-            },
+            ...prevEmpProgress,
+            [moduleId]: updatedModProg,
           },
         },
-        mistakeLogs: [
-          {
-            id: `err-${Date.now()}`,
-            timestamp: new Date().toISOString(),
-            moduleId,
-            source,
-            description,
-          },
-          ...prev.mistakeLogs,
-        ],
+        mistakeLogs: [mistakeEntry, ...prev.mistakeLogs],
       };
     });
+
+    const ownership = canSyncEmployee(employeeId);
+    if (ownership) {
+      void saveCloudModuleProgress(
+        employeeId,
+        updatedModProg,
+        ownership.ownerUid,
+        ownership.operatorUid,
+        isCloudAdmin
+      ).catch((err) => setFatalError(err instanceof Error ? err : new Error(String(err))));
+
+      void appendCloudMistakeLog(
+        mistakeEntry,
+        employeeId,
+        ownership.ownerUid,
+        ownership.operatorUid
+      ).catch((err) => setFatalError(err instanceof Error ? err : new Error(String(err))));
+    }
   };
 
   const handleAddEmployee = (empData: Omit<Employee, 'id'>) => {
@@ -134,6 +287,17 @@ export default function App() {
         [newId]: createEmptyEmployeeProgress(),
       },
     }));
+
+    if (firebaseUser && firebaseUser.emailVerified && isCloudAdmin) {
+      setCloudOwnerMap((prev) => ({
+        ...prev,
+        [newId]: { ownerUid: firebaseUser.uid, operatorUid: '' },
+      }));
+      setHasCloudData(true);
+      void createCloudEmployee(firebaseUser, newEmployee).catch((err) =>
+        setFatalError(err instanceof Error ? err : new Error(String(err)))
+      );
+    }
   };
 
   const handleUpdateEmployee = (updated: Employee) => {
@@ -141,6 +305,21 @@ export default function App() {
       ...prev,
       employees: prev.employees.map((e) => (e.id === updated.id ? updated : e)),
     }));
+
+    const ownership = canSyncEmployee(updated.id);
+    if (ownership) {
+      void updateCloudEmployee(updated, ownership.ownerUid, ownership.operatorUid).catch((err) =>
+        setFatalError(err instanceof Error ? err : new Error(String(err)))
+      );
+    } else if (firebaseUser && firebaseUser.emailVerified && isCloudAdmin) {
+      setCloudOwnerMap((prev) => ({
+        ...prev,
+        [updated.id]: { ownerUid: firebaseUser.uid, operatorUid: '' },
+      }));
+      void createCloudEmployee(firebaseUser, updated).catch((err) =>
+        setFatalError(err instanceof Error ? err : new Error(String(err)))
+      );
+    }
   };
 
   const handleVerifyPractical = ({
@@ -193,17 +372,43 @@ export default function App() {
         competency: level,
         supervisorName: SUPERVISOR_NAME,
         remarks,
-      }
+      },
+      true
     );
   };
 
   const handleUpdateOdooConfig = (config: OdooConfig) => {
     setAppState((prev) => ({ ...prev, odooConfig: config }));
+    if (firebaseUser && firebaseUser.emailVerified && isCloudAdmin) {
+      void saveCloudOdooConfig(firebaseUser, config).catch((err) =>
+        setFatalError(err instanceof Error ? err : new Error(String(err)))
+      );
+    }
   };
 
   const handleResetDemo = () => {
     const fresh = resetAppState();
     setAppState(fresh);
+    if (firebaseUser && firebaseUser.emailVerified && isCloudAdmin) {
+      void seedCloudStateFromLocal(firebaseUser, fresh)
+        .then(() => syncFromCloud(firebaseUser))
+        .catch((err) => setFatalError(err instanceof Error ? err : new Error(String(err))));
+    }
+  };
+
+  const cloudProps = {
+    authReady,
+    firebaseUser,
+    isCloudAdmin,
+    cloudLoading,
+    hasCloudData,
+    cloudNotice,
+    onGoogleSignIn: handleGoogleSignIn,
+    onGoogleSignOut: handleGoogleSignOut,
+    onInitializeCloudSeed: handleInitializeCloudSeed,
+    onRefreshCloud: () => {
+      if (firebaseUser) void syncFromCloud(firebaseUser);
+    },
   };
 
   // RENDER ACTIVE SCREEN
@@ -218,6 +423,7 @@ export default function App() {
           setScreen({ type: 'employee_home', employeeId: emp.id });
         }}
         onLoginSupervisor={() => setScreen({ type: 'supervisor_dashboard' })}
+        cloudStatus={cloudProps}
       />
     );
   }
@@ -241,6 +447,7 @@ export default function App() {
           })
         }
         onLogout={() => setScreen({ type: 'login' })}
+        cloudStatus={cloudProps}
       />
     );
   }

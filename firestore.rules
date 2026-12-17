@@ -1,0 +1,432 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================
+    // GLOBAL HARDENED PRIMITIVES (6 compact helpers)
+    // =========================================================
+    function isVerified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'chplvikram@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isStr(v, minLen, maxLen) {
+      return v is string && v.size() >= minLen && v.size() <= maxLen;
+    }
+
+    function isOptScore(v, maxVal) {
+      return v == null || (v is int && v >= 0 && v <= maxVal);
+    }
+
+    function isMod(m) {
+      return m in ['inward', 'qc', 'putaway', 'issue', 'return', 'stock'];
+    }
+
+    // =========================================================
+    // 1. ADMINS COLLECTION (Bootstrapped Supervisor Only)
+    // =========================================================
+    match /admins/{adminUid} {
+      function isValidAdminRole(data) {
+        return data.keys().hasAll(['uid', 'email', 'role', 'createdAt']) &&
+          data.keys().hasOnly(['uid', 'email', 'role', 'createdAt']) &&
+          data.uid == adminUid && isValidId(data.uid) &&
+          isStr(data.email, 3, 120) &&
+          data.role == 'supervisor' &&
+          data.createdAt is timestamp;
+      }
+
+      allow get: if isVerified() && isValidId(adminUid) &&
+        (request.auth.token.email == 'chplvikram@gmail.com' || request.auth.uid == adminUid);
+      allow list: if false;
+      allow create: if isVerified() &&
+        request.auth.token.email == 'chplvikram@gmail.com' &&
+        isValidId(adminUid) &&
+        isValidAdminRole(request.resource.data) &&
+        request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if isVerified() &&
+        request.auth.token.email == 'chplvikram@gmail.com' &&
+        isValidId(adminUid);
+    }
+
+    // =========================================================
+    // 2. EMPLOYEES COLLECTION & MODULE PROGRESS SUBCOLLECTION
+    // =========================================================
+    match /employees/{employeeId} {
+      function isValidEmployee(data) {
+        return data.keys().hasAll([
+            'id', 'empCode', 'name', 'department', 'designation', 'pin',
+            'preferredLanguage', 'assignedModules', 'joinedDate', 'active',
+            'ownerUid', 'operatorUid', 'createdAt', 'updatedAt'
+          ]) &&
+          data.keys().hasOnly([
+            'id', 'empCode', 'name', 'department', 'designation', 'pin',
+            'preferredLanguage', 'assignedModules', 'joinedDate', 'active',
+            'ownerUid', 'operatorUid', 'createdAt', 'updatedAt'
+          ]) &&
+          data.id == employeeId && isStr(data.id, 1, 64) &&
+          isStr(data.empCode, 2, 24) &&
+          isStr(data.name, 2, 80) &&
+          data.department in ['RM', 'PM'] &&
+          isStr(data.designation, 2, 80) &&
+          data.pin is string && data.pin.size() == 4 && data.pin.matches('^[0-9]{4}$') &&
+          data.preferredLanguage in ['gu', 'hi', 'en'] &&
+          data.assignedModules is list &&
+          data.assignedModules.size() <= 6 &&
+          data.assignedModules.hasOnly(['inward', 'qc', 'putaway', 'issue', 'return', 'stock']) &&
+          isStr(data.joinedDate, 4, 20) &&
+          data.active is bool &&
+          isValidId(data.ownerUid) &&
+          isStr(data.operatorUid, 0, 128) &&
+          data.createdAt is timestamp &&
+          data.updatedAt is timestamp;
+      }
+
+      allow get: if isVerified() &&
+        isValidId(employeeId) &&
+        (isAdmin() || (resource != null && (resource.data.ownerUid == request.auth.uid || resource.data.operatorUid == request.auth.uid)));
+
+      allow list: if isVerified() &&
+        (isAdmin() || resource.data.ownerUid == request.auth.uid || resource.data.operatorUid == request.auth.uid);
+
+      allow create: if isVerified() &&
+        isValidId(employeeId) &&
+        isValidEmployee(request.resource.data) &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerified() &&
+        isValidId(employeeId) &&
+        isValidEmployee(request.resource.data) &&
+        request.resource.data.id == resource.data.id &&
+        request.resource.data.ownerUid == resource.data.ownerUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time && (
+          ((isAdmin() || resource.data.ownerUid == request.auth.uid) &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'empCode', 'name', 'department', 'designation', 'pin',
+              'preferredLanguage', 'assignedModules', 'active', 'operatorUid', 'updatedAt'
+            ])) ||
+          (resource.data.operatorUid == request.auth.uid &&
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['preferredLanguage', 'updatedAt']))
+        );
+
+      allow delete: if isVerified() &&
+        isValidId(employeeId) &&
+        (isAdmin() || resource.data.ownerUid == request.auth.uid);
+
+      match /moduleProgress/{moduleId} {
+        function isValidModuleProgress(data) {
+          return data.keys().hasAll([
+              'moduleId', 'employeeId', 'ownerUid', 'operatorUid',
+              'completedStepNumbers', 'mistakeScenarioCompleted',
+              'theoryScore', 'simulationScore', 'physicalScore',
+              'supervisorVerified', 'supervisorName', 'supervisorRemarks',
+              'verificationDate', 'lastUpdated', 'practicalChecks',
+              'mistakesCount', 'createdAt', 'updatedAt'
+            ]) &&
+            data.keys().hasOnly([
+              'moduleId', 'employeeId', 'ownerUid', 'operatorUid',
+              'completedStepNumbers', 'mistakeScenarioCompleted',
+              'theoryScore', 'simulationScore', 'physicalScore',
+              'supervisorVerified', 'supervisorName', 'supervisorRemarks',
+              'verificationDate', 'lastUpdated', 'practicalChecks',
+              'mistakesCount', 'createdAt', 'updatedAt'
+            ]) &&
+            isMod(moduleId) &&
+            data.moduleId == moduleId && isStr(data.moduleId, 1, 20) &&
+            data.employeeId == employeeId && isStr(data.employeeId, 1, 64) &&
+            isValidId(data.ownerUid) &&
+            isStr(data.operatorUid, 0, 128) &&
+            data.completedStepNumbers is list &&
+            data.completedStepNumbers.size() <= 6 &&
+            data.completedStepNumbers.hasOnly([1, 2, 3, 4, 5, 6]) &&
+            data.mistakeScenarioCompleted is bool &&
+            isOptScore(data.theoryScore, 20) &&
+            isOptScore(data.simulationScore, 30) &&
+            isOptScore(data.physicalScore, 50) &&
+            data.supervisorVerified is bool &&
+            isStr(data.supervisorName, 0, 100) &&
+            isStr(data.supervisorRemarks, 0, 500) &&
+            isStr(data.verificationDate, 0, 20) &&
+            isStr(data.lastUpdated, 0, 20) &&
+            data.practicalChecks is map && data.practicalChecks.size() <= 12 &&
+            data.mistakesCount is int && data.mistakesCount >= 0 && data.mistakesCount <= 10000 &&
+            data.createdAt is timestamp &&
+            data.updatedAt is timestamp;
+        }
+
+        allow get: if isVerified() &&
+          isValidId(employeeId) &&
+          isValidId(moduleId) &&
+          exists(/databases/$(database)/documents/employees/$(employeeId)) &&
+          (isAdmin() ||
+            get(/databases/$(database)/documents/employees/$(employeeId)).data.ownerUid == request.auth.uid ||
+            get(/databases/$(database)/documents/employees/$(employeeId)).data.operatorUid == request.auth.uid);
+
+        allow list: if isVerified() &&
+          isValidId(employeeId) &&
+          (isAdmin() || resource.data.ownerUid == request.auth.uid || resource.data.operatorUid == request.auth.uid);
+
+        allow create: if isVerified() &&
+          isValidId(employeeId) &&
+          isValidId(moduleId) &&
+          isValidModuleProgress(request.resource.data) &&
+          request.resource.data.createdAt == request.time &&
+          request.resource.data.updatedAt == request.time &&
+          exists(/databases/$(database)/documents/employees/$(employeeId)) &&
+          request.resource.data.ownerUid == get(/databases/$(database)/documents/employees/$(employeeId)).data.ownerUid &&
+          request.resource.data.operatorUid == get(/databases/$(database)/documents/employees/$(employeeId)).data.operatorUid && (
+            isAdmin() ||
+            get(/databases/$(database)/documents/employees/$(employeeId)).data.ownerUid == request.auth.uid ||
+            (get(/databases/$(database)/documents/employees/$(employeeId)).data.operatorUid == request.auth.uid &&
+              request.resource.data.supervisorVerified == false &&
+              request.resource.data.physicalScore == null)
+          );
+
+        allow update: if isVerified() &&
+          isValidId(employeeId) &&
+          isValidId(moduleId) &&
+          isValidModuleProgress(request.resource.data) &&
+          request.resource.data.moduleId == resource.data.moduleId &&
+          request.resource.data.employeeId == resource.data.employeeId &&
+          request.resource.data.ownerUid == resource.data.ownerUid &&
+          request.resource.data.createdAt == resource.data.createdAt &&
+          request.resource.data.updatedAt == request.time &&
+          exists(/databases/$(database)/documents/employees/$(employeeId)) && (
+            ((isAdmin() || get(/databases/$(database)/documents/employees/$(employeeId)).data.ownerUid == request.auth.uid) &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                'completedStepNumbers', 'mistakeScenarioCompleted', 'theoryScore',
+                'simulationScore', 'physicalScore', 'supervisorVerified',
+                'supervisorName', 'supervisorRemarks', 'verificationDate',
+                'lastUpdated', 'practicalChecks', 'mistakesCount', 'operatorUid', 'updatedAt'
+              ])) ||
+            (get(/databases/$(database)/documents/employees/$(employeeId)).data.operatorUid == request.auth.uid &&
+              resource.data.supervisorVerified == false &&
+              request.resource.data.supervisorVerified == false &&
+              request.resource.data.physicalScore == resource.data.physicalScore &&
+              request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+                'completedStepNumbers', 'mistakeScenarioCompleted', 'theoryScore',
+                'simulationScore', 'lastUpdated', 'mistakesCount', 'updatedAt'
+              ]))
+          );
+
+        allow delete: if isVerified() &&
+          isValidId(employeeId) &&
+          isValidId(moduleId) &&
+          (isAdmin() || resource.data.ownerUid == request.auth.uid);
+      }
+    }
+
+    // =========================================================
+    // 3. TRAINING HISTORY (APPEND-ONLY AUDIT TRAIL)
+    // =========================================================
+    match /trainingHistory/{historyId} {
+      function isValidHistory(data) {
+        return data.keys().hasAll([
+            'id', 'date', 'employeeId', 'employeeName', 'empCode',
+            'department', 'moduleId', 'actionType',
+            'theoryScore', 'simulationScore', 'physicalScore', 'totalScore',
+            'competency', 'supervisorName', 'remarks',
+            'ownerUid', 'operatorUid', 'createdAt'
+          ]) &&
+          data.keys().hasOnly([
+            'id', 'date', 'employeeId', 'employeeName', 'empCode',
+            'department', 'moduleId', 'actionType',
+            'theoryScore', 'simulationScore', 'physicalScore', 'totalScore',
+            'competency', 'supervisorName', 'remarks',
+            'ownerUid', 'operatorUid', 'createdAt'
+          ]) &&
+          data.id == historyId && isStr(data.id, 1, 64) &&
+          isStr(data.date, 4, 20) &&
+          isValidId(data.employeeId) &&
+          isStr(data.employeeName, 1, 80) &&
+          isStr(data.empCode, 2, 24) &&
+          data.department in ['RM', 'PM'] &&
+          isMod(data.moduleId) &&
+          data.actionType in ['theory_completed', 'simulation_completed', 'mistake_recorded', 'supervisor_verified'] &&
+          isOptScore(data.theoryScore, 20) &&
+          isOptScore(data.simulationScore, 30) &&
+          isOptScore(data.physicalScore, 50) &&
+          isOptScore(data.totalScore, 100) &&
+          data.competency in ['Excellent', 'Competent', 'Needs Improvement', 'Retraining Required', 'Pending Verification'] &&
+          isStr(data.supervisorName, 0, 100) &&
+          isStr(data.remarks, 0, 500) &&
+          isValidId(data.ownerUid) &&
+          isStr(data.operatorUid, 0, 128) &&
+          data.createdAt is timestamp;
+      }
+
+      allow get: if isVerified() &&
+        isValidId(historyId) &&
+        (isAdmin() || (resource != null && (resource.data.ownerUid == request.auth.uid || resource.data.operatorUid == request.auth.uid)));
+
+      allow list: if isVerified() &&
+        (isAdmin() || resource.data.ownerUid == request.auth.uid || resource.data.operatorUid == request.auth.uid);
+
+      allow create: if isVerified() &&
+        isValidId(historyId) &&
+        isValidHistory(request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        exists(/databases/$(database)/documents/employees/$(request.resource.data.employeeId)) &&
+        request.resource.data.ownerUid == get(/databases/$(database)/documents/employees/$(request.resource.data.employeeId)).data.ownerUid && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/employees/$(request.resource.data.employeeId)).data.ownerUid == request.auth.uid ||
+          (get(/databases/$(database)/documents/employees/$(request.resource.data.employeeId)).data.operatorUid == request.auth.uid &&
+            request.resource.data.actionType != 'supervisor_verified')
+        );
+
+      allow update: if false;
+
+      allow delete: if isVerified() &&
+        isValidId(historyId) &&
+        (isAdmin() || resource.data.ownerUid == request.auth.uid);
+    }
+
+    // =========================================================
+    // 4. MISTAKE LOGS COLLECTION
+    // =========================================================
+    match /mistakeLogs/{mistakeId} {
+      function isValidMistake(data) {
+        return data.keys().hasAll([
+            'id', 'timestamp', 'employeeId', 'moduleId', 'source',
+            'description', 'ownerUid', 'operatorUid', 'createdAt'
+          ]) &&
+          data.keys().hasOnly([
+            'id', 'timestamp', 'employeeId', 'moduleId', 'source',
+            'description', 'ownerUid', 'operatorUid', 'createdAt'
+          ]) &&
+          data.id == mistakeId && isStr(data.id, 1, 64) &&
+          isStr(data.timestamp, 4, 40) &&
+          isValidId(data.employeeId) &&
+          isMod(data.moduleId) &&
+          data.source in ['scenario', 'odoo_sim', 'quiz'] &&
+          isStr(data.description, 1, 400) &&
+          isValidId(data.ownerUid) &&
+          isStr(data.operatorUid, 0, 128) &&
+          data.createdAt is timestamp;
+      }
+
+      allow get: if isVerified() &&
+        isValidId(mistakeId) &&
+        (isAdmin() || (resource != null && (resource.data.ownerUid == request.auth.uid || resource.data.operatorUid == request.auth.uid)));
+
+      allow list: if isVerified() &&
+        (isAdmin() || resource.data.ownerUid == request.auth.uid || resource.data.operatorUid == request.auth.uid);
+
+      allow create: if isVerified() &&
+        isValidId(mistakeId) &&
+        isValidMistake(request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        exists(/databases/$(database)/documents/employees/$(request.resource.data.employeeId)) &&
+        request.resource.data.ownerUid == get(/databases/$(database)/documents/employees/$(request.resource.data.employeeId)).data.ownerUid && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/employees/$(request.resource.data.employeeId)).data.ownerUid == request.auth.uid ||
+          get(/databases/$(database)/documents/employees/$(request.resource.data.employeeId)).data.operatorUid == request.auth.uid
+        );
+
+      allow update: if false;
+
+      allow delete: if isVerified() &&
+        isValidId(mistakeId) &&
+        (isAdmin() || resource.data.ownerUid == request.auth.uid);
+    }
+
+    // =========================================================
+    // 5. SETTINGS COLLECTION (ODOO SIMULATOR CONFIG)
+    // =========================================================
+    match /settings/{settingId} {
+      function isValidConfig(data) {
+        return data.keys().hasAll([
+            'companyName', 'warehouseCode', 'inventoryMenuLabel', 'operationsMenuLabel',
+            'receiptsLabel', 'transfersLabel', 'deliveryIssueLabel', 'returnsLabel',
+            'qcQuarantineLocation', 'qcApprovedLocation', 'rmStockLocation', 'pmStockLocation',
+            'productionLocation', 'returnHoldLocation', 'rejectedScrapLocation',
+            'ownerUid', 'createdAt', 'updatedAt'
+          ]) &&
+          data.keys().hasOnly([
+            'companyName', 'warehouseCode', 'inventoryMenuLabel', 'operationsMenuLabel',
+            'receiptsLabel', 'transfersLabel', 'deliveryIssueLabel', 'returnsLabel',
+            'qcQuarantineLocation', 'qcApprovedLocation', 'rmStockLocation', 'pmStockLocation',
+            'productionLocation', 'returnHoldLocation', 'rejectedScrapLocation',
+            'ownerUid', 'createdAt', 'updatedAt'
+          ]) &&
+          isStr(data.companyName, 1, 120) &&
+          isStr(data.warehouseCode, 1, 24) &&
+          isStr(data.inventoryMenuLabel, 1, 60) &&
+          isStr(data.operationsMenuLabel, 1, 60) &&
+          isStr(data.receiptsLabel, 1, 60) &&
+          isStr(data.transfersLabel, 1, 60) &&
+          isStr(data.deliveryIssueLabel, 1, 60) &&
+          isStr(data.returnsLabel, 1, 60) &&
+          isStr(data.qcQuarantineLocation, 1, 80) &&
+          isStr(data.qcApprovedLocation, 1, 80) &&
+          isStr(data.rmStockLocation, 1, 80) &&
+          isStr(data.pmStockLocation, 1, 80) &&
+          isStr(data.productionLocation, 1, 80) &&
+          isStr(data.returnHoldLocation, 1, 80) &&
+          isStr(data.rejectedScrapLocation, 1, 80) &&
+          isValidId(data.ownerUid) &&
+          data.createdAt is timestamp &&
+          data.updatedAt is timestamp;
+      }
+
+      allow get: if isVerified() &&
+        settingId == 'odooConfig' &&
+        (isAdmin() || (resource != null && resource.data.ownerUid == request.auth.uid));
+
+      allow list: if false;
+
+      allow create: if isVerified() &&
+        settingId == 'odooConfig' &&
+        isValidConfig(request.resource.data) &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        isAdmin();
+
+      allow update: if isVerified() &&
+        settingId == 'odooConfig' &&
+        isValidConfig(request.resource.data) &&
+        request.resource.data.ownerUid == resource.data.ownerUid &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time &&
+        (isAdmin() || resource.data.ownerUid == request.auth.uid) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'companyName', 'warehouseCode', 'inventoryMenuLabel', 'operationsMenuLabel',
+          'receiptsLabel', 'transfersLabel', 'deliveryIssueLabel', 'returnsLabel',
+          'qcQuarantineLocation', 'qcApprovedLocation', 'rmStockLocation', 'pmStockLocation',
+          'productionLocation', 'returnHoldLocation', 'rejectedScrapLocation', 'updatedAt'
+        ]);
+
+      allow delete: if isVerified() &&
+        settingId == 'odooConfig' &&
+        (isAdmin() || resource.data.ownerUid == request.auth.uid);
+    }
+
+    // =========================================================
+    // 6. CONNECTION CHECK DOCUMENT
+    // =========================================================
+    match /test/connection {
+      allow get: if isVerified();
+      allow list, write: if false;
+    }
+  }
+}

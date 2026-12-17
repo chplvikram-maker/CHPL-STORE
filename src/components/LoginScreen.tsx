@@ -1,9 +1,33 @@
 import { useState } from 'react';
-import { ShieldCheck, HardHat, Delete, LogIn, Volume2, ArrowLeft } from 'lucide-react';
+import { User } from 'firebase/auth';
+import {
+  ShieldCheck,
+  HardHat,
+  Delete,
+  LogIn,
+  Volume2,
+  ArrowLeft,
+  Cloud,
+  UploadCloud,
+  LogOut,
+} from 'lucide-react';
 import { Employee, Language, UserRole } from '../types/warehouse';
 import { SUPERVISOR_PIN } from '../data/sampleData';
 import { t, UI_STRINGS } from '../data/translations';
 import { speakInstruction } from '../utils/audio';
+
+export interface CloudStatusProps {
+  authReady: boolean;
+  firebaseUser: User | null;
+  isCloudAdmin: boolean;
+  cloudLoading: boolean;
+  hasCloudData: boolean;
+  cloudNotice: string;
+  onGoogleSignIn: () => void;
+  onGoogleSignOut: () => void;
+  onInitializeCloudSeed: () => void;
+  onRefreshCloud: () => void;
+}
 
 interface LoginScreenProps {
   employees: Employee[];
@@ -11,6 +35,7 @@ interface LoginScreenProps {
   onChangeLanguage: (lang: Language) => void;
   onLoginEmployee: (employee: Employee) => void;
   onLoginSupervisor: () => void;
+  cloudStatus: CloudStatusProps;
 }
 
 export function LoginScreen({
@@ -19,6 +44,7 @@ export function LoginScreen({
   onChangeLanguage,
   onLoginEmployee,
   onLoginSupervisor,
+  cloudStatus,
 }: LoginScreenProps) {
   const [role, setRole] = useState<UserRole>('employee');
   const [selectedEmpId, setSelectedEmpId] = useState<string>(employees[0]?.id ?? '');
@@ -133,14 +159,71 @@ export function LoginScreen({
 
       {/* Main Content */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-8 py-6 sm:py-10">
-        <div className="mb-6 sm:mb-8">
-          <p className="text-sm font-medium text-slate-500">
-            AquaPure Liquid Manufacturing · RM &amp; PM Stores · Odoo Practice
-          </p>
-          <h1 className="mt-1 text-2xl sm:text-3xl font-extrabold text-slate-900 text-balance">
-            {t(UI_STRINGS.appSubtitle, language)}
-          </h1>
+        <div className="mb-6 sm:mb-8 flex flex-col md:flex-row md:items-end justify-between gap-4">
+          <div>
+            <p className="text-sm font-medium text-slate-500">
+              AquaPure Liquid Manufacturing · RM &amp; PM Stores · Odoo Practice
+            </p>
+            <h1 className="mt-1 text-2xl sm:text-3xl font-extrabold text-slate-900 text-balance">
+              {t(UI_STRINGS.appSubtitle, language)}
+            </h1>
+          </div>
+
+          {cloudStatus.authReady && (
+            <div className="bg-white border border-slate-200 rounded-2xl px-4 py-3 flex flex-wrap items-center gap-3">
+              {cloudStatus.firebaseUser ? (
+                <>
+                  <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-700">
+                    <Cloud className="h-4 w-4 text-emerald-700 shrink-0" />
+                    <span className="font-semibold truncate max-w-[200px]">
+                      {cloudStatus.firebaseUser.email}
+                    </span>
+                  </div>
+                  {cloudStatus.isCloudAdmin && !cloudStatus.hasCloudData && (
+                    <button
+                      type="button"
+                      disabled={cloudStatus.cloudLoading}
+                      onClick={cloudStatus.onInitializeCloudSeed}
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                    >
+                      <UploadCloud className="h-4 w-4" />
+                      <span>Upload Pilot Data</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={cloudStatus.onGoogleSignOut}
+                    className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>Sign Out</span>
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={cloudStatus.onGoogleSignIn}
+                  className="min-h-[40px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2"
+                >
+                  <Cloud className="h-4 w-4 text-orange-400" />
+                  <span>
+                    {language === 'gu'
+                      ? 'ક્લાઉડ સિંક (Google Sign-In)'
+                      : language === 'hi'
+                        ? 'क्लाउड सिंक (Google Sign-In)'
+                        : 'Cloud Sync (Google Sign-In)'}
+                  </span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
+
+        {cloudStatus.cloudNotice && (
+          <div className="mb-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-sm font-semibold text-amber-950">
+            {cloudStatus.cloudNotice}
+          </div>
+        )}
 
         {/* Role Switcher */}
         <div className="grid grid-cols-2 gap-3 max-w-xl mb-6">

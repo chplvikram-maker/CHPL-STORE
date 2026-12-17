@@ -16,6 +16,9 @@ import {
   FileText,
   X,
   RotateCcw,
+  Cloud,
+  UploadCloud,
+  RefreshCw,
 } from 'lucide-react';
 import {
   AppState,
@@ -29,6 +32,7 @@ import { TRAINING_MODULES, getModuleById } from '../data/modulesData';
 import { ALL_MODULE_IDS, SUPERVISOR_NAME } from '../data/sampleData';
 import { calculateCompetency } from '../data/translations';
 import { exportHistoryCSV, exportTrainingReportCSV } from '../services/storageService';
+import { CloudStatusProps } from './LoginScreen';
 
 type SupervisorTab = 'overview' | 'employees' | 'verify' | 'history' | 'odoo_config';
 
@@ -48,6 +52,7 @@ interface SupervisorDashboardProps {
   onResetDemoData: () => void;
   onOpenChecklist: (employeeId: string, moduleId: ModuleId) => void;
   onLogout: () => void;
+  cloudStatus: CloudStatusProps;
 }
 
 export function SupervisorDashboard({
@@ -59,6 +64,7 @@ export function SupervisorDashboard({
   onResetDemoData,
   onOpenChecklist,
   onLogout,
+  cloudStatus,
 }: SupervisorDashboardProps) {
   const [activeTab, setActiveTab] = useState<SupervisorTab>('overview');
   const [searchTerm, setSearchTerm] = useState('');
@@ -357,6 +363,38 @@ export function SupervisorDashboard({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {cloudStatus.authReady && !cloudStatus.firebaseUser && (
+              <button
+                type="button"
+                onClick={cloudStatus.onGoogleSignIn}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap"
+              >
+                <Cloud className="h-4 w-4 text-orange-400 shrink-0" />
+                <span>Connect Cloud Sync</span>
+              </button>
+            )}
+            {cloudStatus.firebaseUser && cloudStatus.isCloudAdmin && !cloudStatus.hasCloudData && (
+              <button
+                type="button"
+                disabled={cloudStatus.cloudLoading}
+                onClick={cloudStatus.onInitializeCloudSeed}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap"
+              >
+                <UploadCloud className="h-4 w-4 shrink-0" />
+                <span>Upload Pilot Data to Cloud</span>
+              </button>
+            )}
+            {cloudStatus.firebaseUser && cloudStatus.hasCloudData && (
+              <button
+                type="button"
+                disabled={cloudStatus.cloudLoading}
+                onClick={cloudStatus.onRefreshCloud}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-sm font-bold inline-flex items-center gap-2 whitespace-nowrap"
+              >
+                <RefreshCw className={`h-4 w-4 shrink-0 ${cloudStatus.cloudLoading ? 'animate-spin' : ''}`} />
+                <span>Sync Cloud</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => exportTrainingReportCSV(state)}
@@ -1014,7 +1052,7 @@ export function SupervisorDashboard({
           </section>
         )}
 
-        {/* TAB 5: CONFIGURABLE ODOO 19 ENVIRONMENT SETTINGS */}
+        {/* TAB 5: CONFIGURABLE ODOO ENVIRONMENT SETTINGS */}
         {activeTab === 'odoo_config' && (
           <section className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-7 space-y-6">
             <div>
