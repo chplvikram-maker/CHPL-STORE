@@ -23,6 +23,7 @@ import {
 import { calculateCompetency, getCompetencyLabel, t, UI_STRINGS } from '../data/translations';
 import { AudioButton } from './AudioButton';
 import { OdooSimulator } from './OdooSimulator';
+import { StepVisualDiagram } from './StepVisualDiagram';
 
 type LearningStage = 'show' | 'mistake' | 'practice' | 'quiz' | 'verify';
 
@@ -243,16 +244,16 @@ export function ModuleLearningFlow({
 
             {/* Two-Column Visual + Step Card */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-              {/* Left: Real Warehouse Image & Step Dots */}
+              {/* Left: Step-Specific Warehouse Photo, Visual Diagram & Step Selector */}
               <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl overflow-hidden flex flex-col">
-                <div className="relative aspect-[4/3] lg:flex-1 bg-slate-200">
+                <div className="relative aspect-[4/3] bg-slate-200">
                   <img
-                    src={module.imageUrl}
-                    alt={module.title.en}
+                    src={currentStep.imageUrl || module.imageUrl}
+                    alt={currentStep.title.en}
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-transparent" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/15 to-transparent" />
                   <div className="absolute bottom-3 left-4 right-4 text-white">
                     <div className="text-xs font-semibold text-orange-300 tabular-nums">
                       Step {stepIdx + 1} of {module.steps.length} · {module.code}
@@ -262,6 +263,10 @@ export function ModuleLearningFlow({
                     </div>
                   </div>
                 </div>
+
+                {currentStep.visualKey && (
+                  <StepVisualDiagram visualKey={currentStep.visualKey} lang={language} />
+                )}
 
                 {/* Quick Step Selector Strip */}
                 <div className="p-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center gap-2">
@@ -399,8 +404,30 @@ export function ModuleLearningFlow({
               />
             </div>
 
-            <div className="p-5 rounded-xl bg-slate-50 border border-slate-200 text-lg text-slate-900 leading-relaxed font-medium">
-              {t(module.mistakeScenario.situation, language)}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch bg-slate-50 border border-slate-200 rounded-2xl overflow-hidden">
+              <div className="md:col-span-5 aspect-[4/3] md:aspect-auto bg-slate-200">
+                <img
+                  src={
+                    module.id === 'inward'
+                      ? '/src/assets/images/inward_damaged_leak_1797470597862.jpg'
+                      : module.id === 'qc'
+                        ? '/src/assets/images/qc_three_tags_1797470598946.jpg'
+                        : module.id === 'putaway'
+                          ? '/src/assets/images/putaway_rack_labels_1797470598443.jpg'
+                          : module.id === 'issue'
+                            ? '/src/assets/images/issue_label_batch_check_1797470599958.jpg'
+                            : module.id === 'stock'
+                              ? '/src/assets/images/stock_mismatch_recount_1797470599779.jpg'
+                              : module.imageUrl
+                  }
+                  alt={module.mistakeScenario.title.en}
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              </div>
+              <div className="md:col-span-7 p-5 flex items-center text-lg text-slate-900 leading-relaxed font-medium">
+                {t(module.mistakeScenario.situation, language)}
+              </div>
             </div>
 
             <div className="space-y-3">

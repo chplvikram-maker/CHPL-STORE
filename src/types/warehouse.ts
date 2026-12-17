@@ -21,6 +21,32 @@ export type CompetencyLevel =
   | 'Retraining Required'
   | 'Pending Verification';
 
+export type StepVisualKey =
+  | 'inward-identify'
+  | 'inward-challan'
+  | 'inward-count'
+  | 'inward-damage'
+  | 'inward-quarantine'
+  | 'inward-handover'
+  | 'qc-pending'
+  | 'qc-approved'
+  | 'qc-rejected'
+  | 'qc-lock'
+  | 'putaway-release'
+  | 'putaway-location'
+  | 'putaway-stack'
+  | 'putaway-confirm'
+  | 'issue-request'
+  | 'issue-verify'
+  | 'issue-fifo'
+  | 'issue-confirm'
+  | 'return-receive'
+  | 'return-condition'
+  | 'return-segregate'
+  | 'stock-count'
+  | 'stock-mismatch'
+  | 'stock-report';
+
 export interface TrainingStep {
   stepNumber: number;
   title: LocalizedText;
@@ -29,6 +55,8 @@ export interface TrainingStep {
   dontAction: LocalizedText;
   odooNote: LocalizedText;
   safetyTip?: LocalizedText;
+  imageUrl?: string;
+  visualKey?: StepVisualKey;
 }
 
 export interface MistakeScenario {

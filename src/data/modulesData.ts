@@ -57,6 +57,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'Odoo में आने वाले माल के लिए Purchase Order (PO) के अनुसार Receipt बनी होती है।',
           en: 'In Odoo, incoming goods have a Receipt document linked to the Purchase Order.',
         },
+        imageUrl: '/src/assets/images/warehouse_inward_1797384307708.jpg',
+        visualKey: 'inward-identify',
       },
       {
         stepNumber: 2,
@@ -85,6 +87,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'Odoo Receipt में "Receive From" में सप्लायर का नाम और "Source Document" में PO नंबर दिखता है।',
           en: 'Odoo Receipt shows the Supplier in "Receive From" and PO reference in "Source Document".',
         },
+        imageUrl: '/src/assets/images/warehouse_inward_1797384307708.jpg',
+        visualKey: 'inward-challan',
       },
       {
         stepNumber: 3,
@@ -113,6 +117,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'Odoo Receipt में Demand (मंगाया गया) और Quantity (असली मिला माल) अलग कॉलम में होते हैं।',
           en: 'In Odoo Receipt, ordered quantity (Demand) is checked against actual received Quantity.',
         },
+        imageUrl: '/src/assets/images/inward_weighing_count_1797470597388.jpg',
+        visualKey: 'inward-count',
       },
       {
         stepNumber: 4,
@@ -141,6 +147,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'खराब माल की जानकारी सुपरवाइज़र को दें ताकि Odoo में सही संख्या और नोट दर्ज हो सके।',
           en: 'Report damaged items to the authorized operator so Odoo reflects only good received stock and damage remarks.',
         },
+        imageUrl: '/src/assets/images/inward_damaged_leak_1797470597862.jpg',
+        visualKey: 'inward-damage',
       },
       {
         stepNumber: 5,
@@ -169,6 +177,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'Odoo में Destination Location "WH/QC-Quarantine" होता है, मेन स्टॉक नहीं।',
           en: 'In Odoo, the receipt destination location must be WH/QC-Quarantine, not Main Stock.',
         },
+        imageUrl: '/src/assets/images/warehouse_qc_1797384309260.jpg',
+        visualKey: 'inward-quarantine',
       },
       {
         stepNumber: 6,
@@ -197,6 +207,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'Validate होने से स्टॉक QC-Quarantine लोकेशन में दिखने लगता है और QC जांच शुरू होती है।',
           en: 'Validating a Receipt records the stock inside QC-Quarantine and triggers QC handover.',
         },
+        imageUrl: '/src/assets/images/warehouse_inward_1797384307708.jpg',
+        visualKey: 'inward-handover',
       },
     ],
     mistakeScenario: {
@@ -403,6 +415,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'Odoo में यह माल "WH/QC-Quarantine" लोकेशन में रहता है और Issue के लिए उपलब्ध नहीं होता।',
           en: 'In Odoo, QC Pending stock stays in WH/QC-Quarantine and is blocked from production issue.',
         },
+        imageUrl: '/src/assets/images/qc_three_tags_1797470598946.jpg',
+        visualKey: 'qc-pending',
       },
       {
         stepNumber: 2,
@@ -431,6 +445,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'QC अधिकारी Odoo में स्टेटस Approved अपडेट करें, तभी Internal Transfer द्वारा Putaway होता है।',
           en: 'Authorized QC updates status in Odoo, releasing stock for Putaway Internal Transfer.',
         },
+        imageUrl: '/src/assets/images/warehouse_qc_1797384309260.jpg',
+        visualKey: 'qc-approved',
       },
       {
         stepNumber: 3,
@@ -459,6 +475,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'Odoo में Rejected माल "WH/Rejected-Hold" लोकेशन में भेजा जाता है ताकि कोई गलती से उपयोग न करे।',
           en: 'In Odoo, rejected goods are moved to WH/Rejected-Hold so they cannot be picked.',
         },
+        imageUrl: '/src/assets/images/inward_damaged_leak_1797470597862.jpg',
+        visualKey: 'qc-rejected',
       },
       {
         stepNumber: 4,
@@ -487,6 +505,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'Odoo में केवल अधिकृत QC यूज़र के पास ही QC पास/रिजेक्ट करने की अनुमति होती है।',
           en: 'Odoo enforces strict role permissions: only authorized QC users can approve or reject stock.',
         },
+        imageUrl: '/src/assets/images/qc_three_tags_1797470598946.jpg',
+        visualKey: 'qc-lock',
       },
     ],
     mistakeScenario: {
@@ -677,6 +697,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'Odoo में Putaway के लिए "Internal Transfer" (WH/QC-Approved → WH/RM-Stock) इस्तेमाल होता है।',
           en: 'In Odoo, Putaway is performed via Internal Transfer from QC-Approved to the assigned Stock Rack.',
         },
+        imageUrl: '/src/assets/images/warehouse_qc_1797384309260.jpg',
+        visualKey: 'putaway-release',
       },
       {
         stepNumber: 2,
@@ -705,6 +727,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'Odoo में "Destination Location" में सही रैक कोड चुनना ज़रूरी है।',
           en: 'Destination Location in Odoo must exactly match the physical rack.',
         },
+        imageUrl: '/src/assets/images/putaway_rack_labels_1797470598443.jpg',
+        visualKey: 'putaway-location',
       },
       {
         stepNumber: 3,
@@ -733,6 +757,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'भौतिक माल और सिस्टम लोकेशन एक जैसा होने से माल तुरंत मिल जाता है।',
           en: 'Physical placement matching Odoo ensures fast, error-free picking later.',
         },
+        imageUrl: '/src/assets/images/warehouse_putaway_1797384310923.jpg',
+        visualKey: 'putaway-stack',
       },
       {
         stepNumber: 4,
@@ -761,6 +787,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'Odoo में Internal Transfer Validate होने के बाद स्टॉक उस रैक में दिखेगा।',
           en: 'Once the Internal Transfer is validated, Odoo reflects stock in the new rack.',
         },
+        imageUrl: '/src/assets/images/putaway_rack_labels_1797470598443.jpg',
+        visualKey: 'putaway-confirm',
       },
     ],
     mistakeScenario: {
@@ -951,6 +979,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'Odoo में यह "Material Issue / Internal Transfer to Production" में दिखता है।',
           en: 'In Odoo, production issues appear as Internal Transfers / Delivery to WH/Production.',
         },
+        imageUrl: '/src/assets/images/issue_label_batch_check_1797470599958.jpg',
+        visualKey: 'issue-request',
       },
       {
         stepNumber: 2,
@@ -979,6 +1009,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'Odoo में Product नाम के पास Unit of Measure (Kg / L / Units) साफ लिखा होता है।',
           en: 'Odoo displays the exact Unit of Measure next to every product line.',
         },
+        imageUrl: '/src/assets/images/issue_label_batch_check_1797470599958.jpg',
+        visualKey: 'issue-verify',
       },
       {
         stepNumber: 3,
@@ -1007,6 +1039,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'Odoo में "Lot/Serial Number" कॉलम में सही बैच नंबर चुना जाता है।',
           en: 'Odoo tracks liquid raw materials by Lot/Batch Number for full traceability.',
         },
+        imageUrl: '/src/assets/images/warehouse_issue_1797384310486.jpg',
+        visualKey: 'issue-fifo',
       },
       {
         stepNumber: 4,
@@ -1035,6 +1069,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'Odoo में Delivery/Transfer Validate होने के बाद ही RM/PM स्टॉक कम होता है।',
           en: 'Authorized Odoo validation deducts the issued stock from warehouse shelves.',
         },
+        imageUrl: '/src/assets/images/warehouse_issue_1797384310486.jpg',
+        visualKey: 'issue-confirm',
       },
     ],
     mistakeScenario: {
@@ -1225,6 +1261,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'Odoo में मूल Issue Transfer खोलकर "Return" बटन द्वारा रिटर्न एंट्री बनती है।',
           en: 'In Odoo, returns are created using the Return action linked to the original transfer.',
         },
+        imageUrl: '/src/assets/images/inward_weighing_count_1797470597388.jpg',
+        visualKey: 'return-receive',
       },
       {
         stepNumber: 2,
@@ -1253,6 +1291,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'माल की हालत के अनुसार ही Odoo में सही Return Location या Rejected Location चुना जाता है।',
           en: 'Condition determines whether stock returns to usable stock or Rejected/Scrap location.',
         },
+        imageUrl: '/src/assets/images/warehouse_return_1797384312396.jpg',
+        visualKey: 'return-condition',
       },
       {
         stepNumber: 3,
@@ -1281,6 +1321,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'अधिकृत ऑपरेटर Odoo Return Validate करेंगे तभी स्टॉक अपडेट होगा।',
           en: 'Stock updates only after authorized validation of the Odoo Return transfer.',
         },
+        imageUrl: '/src/assets/images/inward_damaged_leak_1797470597862.jpg',
+        visualKey: 'return-segregate',
       },
     ],
     mistakeScenario: {
@@ -1471,6 +1513,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'Odoo में Inventory → Reporting → Locations में हर रैक का स्टॉक अलग दिखता है।',
           en: 'Odoo tracks stock separately for every warehouse location and batch.',
         },
+        imageUrl: '/src/assets/images/warehouse_stock_1797384313766.jpg',
+        visualKey: 'stock-count',
       },
       {
         stepNumber: 2,
@@ -1499,6 +1543,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'सही अंतर बताने से ही प्रोडक्शन बंद होने से बच सकता है।',
           en: 'Honest discrepancy reporting prevents unexpected stockouts during production.',
         },
+        imageUrl: '/src/assets/images/stock_mismatch_recount_1797470599779.jpg',
+        visualKey: 'stock-mismatch',
       },
       {
         stepNumber: 3,
@@ -1527,6 +1573,8 @@ export const TRAINING_MODULES: TrainingModule[] = [
           hi: 'Odoo में Inventory Adjustments का ऑडिट लॉग रहता है — किसने, कब और क्यों स्टॉक बदला।',
           en: 'Odoo logs every Inventory Adjustment with user, timestamp, and reason for audit compliance.',
         },
+        imageUrl: '/src/assets/images/warehouse_stock_1797384313766.jpg',
+        visualKey: 'stock-report',
       },
     ],
     mistakeScenario: {
